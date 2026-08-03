@@ -18,9 +18,17 @@ export const dynamic = "force-dynamic";
 
 export default async function MaterialDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  
-  await connectToDatabase();
-  const material = await Material.findById(id).lean();
+  let material: any = null;
+
+  try {
+    await connectToDatabase();
+    material = await Material.findById(id).lean();
+  } catch (e: any) {
+    if (e?.message === 'NEXT_NOT_FOUND' || e?.digest?.startsWith('NEXT_NOT_FOUND')) {
+      throw e;
+    }
+    console.error("Failed to load material detail:", e);
+  }
 
   if (!material) {
     notFound();

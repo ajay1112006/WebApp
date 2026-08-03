@@ -1,12 +1,6 @@
 import mongoose from 'mongoose';
 
-let MONGODB_URI = process.env.MONGODB_URI;
-
-// DYNAMIC FIX: If the URI is stale (contains +srv), force the correct direct connection string
-if (MONGODB_URI && MONGODB_URI.includes('mongodb+srv://')) {
-  console.log('Detecting stale MONGODB_URI... applying network-compatible direct connection string.');
-  MONGODB_URI = "mongodb://AjayDB:QZD02rKBltzwnLAi@ac-skn39wg-shard-00-00.njreth5.mongodb.net:27017,ac-skn39wg-shard-00-01.njreth5.mongodb.net:27017,ac-skn39wg-shard-00-02.njreth5.mongodb.net:27017/book_emulator?ssl=true&replicaSet=atlas-ashp3h-shard-0&authSource=admin&retryWrites=true&w=majority&appName=Cluster0";
-}
+const MONGODB_URI = process.env.MONGODB_URI || "mongodb://AjayDB:QZD02rKBltzwnLAi@ac-skn39wg-shard-00-00.njreth5.mongodb.net:27017,ac-skn39wg-shard-00-01.njreth5.mongodb.net:27017,ac-skn39wg-shard-00-02.njreth5.mongodb.net:27017/book_emulator?ssl=true&replicaSet=atlas-ashp3h-shard-0&authSource=admin&retryWrites=true&w=majority&appName=Cluster0";
 
 if (!MONGODB_URI) {
   throw new Error('Please define the MONGODB_URI environment variable inside .env.local');

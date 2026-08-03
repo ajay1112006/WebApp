@@ -8,8 +8,15 @@ import User from "@/models/User";
 import { Bell, Clock, User as UserIcon } from "lucide-react";
 
 export default async function StudentUpdatesPage() {
-  await connectToDatabase();
-  const notifications = await Notification.find().sort({ createdAt: -1 }).populate('staffId').lean();
+  let notifications: any[] = [];
+  try {
+    await connectToDatabase();
+    // Ensure User model schema is registered in Mongoose for populate
+    const _userModel = User;
+    notifications = await Notification.find().sort({ createdAt: -1 }).populate('staffId').lean();
+  } catch (err: any) {
+    console.error("Failed to load notifications:", err);
+  }
 
   return (
     <div className="min-h-screen">

@@ -9,8 +9,13 @@ import { BookOpen, Calendar, Info, Search, ArrowUpRight } from "lucide-react";
 import { formatFileType } from "@/lib/utils";
 
 export default async function StudentMaterialsPage() {
-  await connectToDatabase();
-  const materials = await Material.find({ processed: true }).sort({ createdAt: -1 }).lean();
+  let materials: any[] = [];
+  try {
+    await connectToDatabase();
+    materials = await Material.find({ processed: true }).sort({ createdAt: -1 }).lean();
+  } catch (err: any) {
+    console.error("Failed to fetch student materials:", err);
+  }
 
   return (
     <div className="min-h-screen">

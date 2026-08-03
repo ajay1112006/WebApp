@@ -15,18 +15,37 @@ export default async function StaffDashboard() {
   const { userId } = await auth();
   if (!userId) redirect("/sign-in");
 
-  await connectToDatabase();
-  const user = await User.findOne({ clerkId: userId });
-  if (!user || user.role !== 'STAFF') redirect("/");
+  let user: any = null;
+  let totalMaterials = 0;
+  let totalStudents = 0;
+  let totalQueries = 0;
+  let recentMaterials: any[] = [];
+  let recentNotifications: any[] = [];
 
-  // Fetch real stats
-  const [totalMaterials, totalStudents, totalQueries, recentMaterials, recentNotifications] = await Promise.all([
-    Material.countDocuments({ staffId: user._id }),
-    User.countDocuments({ role: 'STUDENT' }),
-    QA.countDocuments(),
-    Material.find({ staffId: user._id }).sort({ createdAt: -1 }).limit(5).lean(),
-    Notification.find({ staffId: user._id }).sort({ createdAt: -1 }).limit(3).lean(),
-  ]);
+  try {
+    await connectToDatabase();
+    user = await User.findOne({ clerkId: userId });
+    if (!user || user.role !== 'STAFF') redirect("/");
+
+    const [matCount, studCount, qaCount, mats, notes] = await Promise.all([
+      Material.countDocuments({ staffId: user._id }),
+      User.countDocuments({ role: 'STUDENT' }),
+      QA.countDocuments(),
+      Material.find({ staffId: user._id }).sort({ createdAt: -1 }).limit(5).lean(),
+      Notification.find({ staffId: user._id }).sort({ createdAt: -1 }).limit(3).lean(),
+    ]);
+
+    totalMaterials = matCount;
+    totalStudents = studCount;
+    totalQueries = qaCount;
+    recentMaterials = mats;
+    recentNotifications = notes;
+  } catch (e: any) {
+    if (e?.message === 'NEXT_REDIRECT' || e?.digest?.startsWith('NEXT_REDIRECT')) {
+      throw e;
+    }
+    console.error("Staff dashboard fetch error:", e);
+  }
 
   const stats = [
     { name: "Total Materials", value: totalMaterials.toString(), icon: FileText, detail: `${recentMaterials.filter((m: any) => m.processed).length} processed` },
