@@ -39,9 +39,10 @@ export default function FileUploadZone() {
         setStatus('error');
         setErrorMessage(result.error || "Failed to upload materials");
       }
-    } catch (err) {
+    } catch (err: any) {
+      console.error("Upload error:", err);
       setStatus('error');
-      setErrorMessage("An unexpected error occurred during upload.");
+      setErrorMessage(err?.message || "An unexpected error occurred during upload.");
     }
   };
 

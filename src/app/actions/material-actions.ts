@@ -21,47 +21,78 @@ export async function uploadMaterialsAction(formData: FormData) {
     }
 
     const files = formData.getAll('files') as File[];
-    
+    if (!files || files.length === 0) {
+      return { success: false, error: "No files were provided for upload." };
+    }
+
     for (const file of files) {
       let text = "";
       const buffer = Buffer.from(await file.arrayBuffer());
+      const fileNameLower = file.name.toLowerCase();
+      const mimeType = file.type;
 
-      if (file.type === "application/pdf") {
-        const data = await pdf(buffer);
-        text = data.text;
-      } else if (file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
-        const result = await mammoth.extractRawText({ buffer });
-        text = result.value;
-      } else if (file.type.startsWith("image/")) {
-        const model = getGeminiModel();
-        const result = await model.generateContent([
-          "Extract all readable text from this image as exactly as possible. If it's a diagram, describe it briefly.",
-          { inlineData: { data: buffer.toString("base64"), mimeType: file.type } }
-        ]);
-        text = result.response.text();
-      } else if (file.type === "text/plain") {
-        text = buffer.toString("utf-8");
+      try {
+        if (mimeType === "application/pdf" || fileNameLower.endsWith(".pdf")) {
+          const data = await pdf(buffer);
+          text = data.text || "";
+        } else if (
+          mimeType.includes("wordprocessingml") ||
+          fileNameLower.endsWith(".docx")
+        ) {
+          const result = await mammoth.extractRawText({ buffer });
+          text = result.value || "";
+        } else if (
+          mimeType.startsWith("image/") ||
+          /\.(png|jpe?g|webp)$/i.test(fileNameLower)
+        ) {
+          const model = getGeminiModel();
+          const imageMime = mimeType || (fileNameLower.endsWith(".png") ? "image/png" : "image/jpeg");
+          const result = await model.generateContent([
+            "Extract all readable text from this image as exactly as possible. If it's a diagram, describe it briefly.",
+            { inlineData: { data: buffer.toString("base64"), mimeType: imageMime } }
+          ]);
+          text = result.response.text();
+        } else if (mimeType === "text/plain" || fileNameLower.endsWith(".txt")) {
+          text = buffer.toString("utf-8");
+        }
+      } catch (parseError: any) {
+        console.error(`Error parsing file ${file.name}:`, parseError);
+        return { 
+          success: false, 
+          error: `Failed to extract text from "${file.name}": ${parseError.message || 'Corrupt or unsupported format'}` 
+        };
       }
 
-      if (!text || text.trim().length === 0) continue;
+      if (!text || text.trim().length === 0) {
+        return {
+          success: false,
+          error: `Could not extract any readable text from "${file.name}". Please ensure the file contains valid text.`
+        };
+      }
 
       const chunks = chunkText(text);
       
-      // Process chunks in batches to avoid rate limits
-      const chunksWithEmbeddings = [];
-      for (const chunk of chunks) {
-        const embedding = await generateEmbeddings(chunk);
-        chunksWithEmbeddings.push({
-          text: chunk,
-          embedding,
-          metadata: { fileName: file.name, type: file.type }
+      // Process chunks in parallel batches to avoid serverless timeout
+      const BATCH_SIZE = 5;
+      const chunksWithEmbeddings: { text: string; embedding: number[]; metadata: { fileName: string; type: string } }[] = [];
+      for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
+        const batch = chunks.slice(i, i + BATCH_SIZE);
+        const embeddings = await Promise.all(
+          batch.map(chunk => generateEmbeddings(chunk))
+        );
+        batch.forEach((chunk, idx) => {
+          chunksWithEmbeddings.push({
+            text: chunk,
+            embedding: embeddings[idx],
+            metadata: { fileName: file.name, type: file.type }
+          });
         });
       }
 
       await Material.create({
         title: file.name,
-        fileType: file.type,
-        storageUrl: "stored_in_db", // For this demo, we store text in chunks
+        fileType: file.type || "application/octet-stream",
+        storageUrl: "stored_in_db",
         staffId: user._id,
         processed: true,
         chunks: chunksWithEmbeddings
